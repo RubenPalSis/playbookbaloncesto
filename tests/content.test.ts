@@ -33,6 +33,13 @@ describe('Contenido original y validación',()=>{
   const known=new Set(drills.map(x=>x.id));
   for(const s of sessions){expect(sessionSchema.safeParse(s).success,s.title).toBe(true);expect(total(s.blocks)).toBe(90);expect(s.blocks.length).toBe(6);expect(s.blocks.filter(b=>b.drill).length).toBe(5);expect(s.blocks.every(b=>!b.drill||known.has(b.drill))).toBe(true);}
  });
+ it('cada ejercicio de una sesión cubre todas sus categorías de edad anunciadas',()=>{
+  const byId=new Map(drills.map(d=>[d.id,d]));
+  const conflicts=sessions.flatMap(s=>s.blocks.flatMap(b=>b.drill?s.ages.filter(a=>!byId.get(b.drill!)?.ages.includes(a)).map(a=>s.id+' / '+b.drill+' / '+a):[]));
+  expect(conflicts).toEqual([]);
+  expect(new Set(sessions.flatMap(s=>s.ages))).toEqual(new Set(ages));
+  expect(sessions.find(s=>s.id==='ses-3-2')?.ages).toContain('Junior');
+ });
  it('valida los diagramas tácticos, IDs globales y referencias a manuales',()=>{
   expect(systems.length).toBeGreaterThanOrEqual(13);
   expect(manuals.length).toBe(13);

@@ -17,10 +17,10 @@ const go=(route:string)=>{location.hash=route};
 const confirmDelete=(what:string)=>window.confirm('¿Eliminar '+what+'? Esta acción no se puede deshacer.');
 export default function App(){
  const {store,update,ready,error}=useWorkspace();
- const [route,setRoute]=useState(routeNow),[menu,setMenu]=useState(false),[search,setSearch]=useState(''),[notice,setNotice]=useState(''),[install,setInstall]=useState<InstallEvent>(),[online,setOnline]=useState(navigator.onLine);
+ const [route,setRoute]=useState(routeNow),[menu,setMenu]=useState(false),[search,setSearch]=useState(''),[notice,setNotice]=useState(''),[blockedDrill,setBlockedDrill]=useState<Session[]>([]),[install,setInstall]=useState<InstallEvent>(),[online,setOnline]=useState(navigator.onLine);
  const [view,id]=route.length?route:['inicio',''];
  const main=useRef<HTMLElement>(null),skipFocus=useRef(true);
- useEffect(()=>{const f=()=>{setRoute(routeNow());setMenu(false);setNotice('');};window.addEventListener('hashchange',f);return()=>window.removeEventListener('hashchange',f);},[]);
+ useEffect(()=>{const f=()=>{setRoute(routeNow());setMenu(false);setNotice('');setBlockedDrill([]);};window.addEventListener('hashchange',f);return()=>window.removeEventListener('hashchange',f);},[]);
  useEffect(()=>{if(!ready)return;if(skipFocus.current){skipFocus.current=false;return;}window.scrollTo(0,0);main.current?.focus({preventScroll:true});},[view,id,ready]);
  useEffect(()=>{document.documentElement.dataset.theme=store.theme},[store.theme]);
  useEffect(()=>{const capture=(e:Event)=>{e.preventDefault();setInstall(e as InstallEvent)}; const network=()=>setOnline(navigator.onLine);window.addEventListener('beforeinstallprompt',capture);window.addEventListener('online',network);window.addEventListener('offline',network);return()=>{window.removeEventListener('beforeinstallprompt',capture);window.removeEventListener('online',network);window.removeEventListener('offline',network);};},[]);
@@ -40,6 +40,11 @@ export default function App(){
  useEffect(()=>{if(ready&&resourceId)mark(resourceId)},[resourceId,ready]); // One entry per visit.
  const favorite=(i:string)=>update(s=>({...s,favorites:s.favorites.includes(i)?s.favorites.filter(x=>x!==i):[...s.favorites,i]}));
  const remove=(key:'drills'|'sessions'|'plays',i:string)=>update(s=>({...s,[key]:s[key].filter(x=>x.id!==i),favorites:s.favorites.filter(x=>x!==i),history:s.history.filter(x=>x.id!==i),folders:s.folders.map(f=>({...f,resources:f.resources.filter(x=>x!==i)}))}));
+ const deleteDrill=(d:Drill)=>{
+  const linked=sessions.filter(session=>session.blocks.some(block=>block.drill===d.id));
+  if(linked.length){setBlockedDrill(linked);return;}
+  if(confirmDelete('este ejercicio')){remove('drills',d.id);go('ejercicios')}
+ };
  const saveDrill=(d:Drill)=>{const checked=drillSchema.safeParse({...d,material:d.material.filter(Boolean),objectives:d.objectives.filter(Boolean),variants:d.variants.filter(Boolean),corrections:d.corrections.filter(Boolean)});if(!checked.success){setNotice('Revisa la ficha y el diagrama antes de guardarlo.');return;}update(s=>({...s,drills:upsert(s.drills,checked.data)}));go('ejercicio/'+d.id)};
  const saveSession=(v:Session)=>{const check=sessionSchema.safeParse(v);if(!check.success||!v.title.trim()){setNotice('Revisa el título, las categorías y los tiempos de la sesión.');return;}update(s=>({...s,sessions:upsert(s.sessions,v)}));go('sesion/'+v.id)};
  const savePlay=(title:string,board:Play,i?:string)=>{const key=i||'play-'+uid();update(s=>({...s,plays:upsert(s.plays,{id:key,title,board})}));go('pizarra/'+key);setNotice('Jugada guardada en este dispositivo.')};
@@ -59,7 +64,7 @@ export default function App(){
    {!!recent.length&&<section><div className="section-title"><h2>Vistos hace poco</h2></div><ResultList items={recent}/></section>}</>;break;
   }
   case 'ejercicios':content=<Library key={id} initialCategory={id} drills={drills} favorites={store.favorites} toggle={favorite} tags={store.tags}/>;break;
-  case 'ejercicio':content=d&&<DrillDetail item={d} actions={actions(d.id,<><button onClick={()=>saveDrill({...structuredClone(d),id:'custom-'+uid(),title:d.title+' (copia)'})}>Duplicar</button>{!baseIds.has(d.id)&&<><a className="button" href={'#editar-ejercicio/'+d.id}>Editar</a><button className="danger" onClick={()=>{if(confirmDelete('este ejercicio')){remove('drills',d.id);go('ejercicios')}}}>Eliminar</button></>}</>)}/>;break;
+  case 'ejercicio':content=d&&<DrillDetail item={d} actions={actions(d.id,<><button onClick={()=>saveDrill({...structuredClone(d),id:'custom-'+uid(),title:d.title+' (copia)'})}>Duplicar</button>{!baseIds.has(d.id)&&<><a className="button" href={'#editar-ejercicio/'+d.id}>Editar</a><button className="danger" onClick={()=>deleteDrill(d)}>Eliminar</button></>}</>)}/>;break;
   case 'editar-ejercicio':content=(!id||d&&!baseIds.has(d.id))&&<DrillEditor key={id} initial={d} onSave={saveDrill}/>;break;
   case 'sesiones':content=<Sessions sessions={sessions} history={store.done} clear={index=>update(x=>({...x,done:x.done.filter((_,i)=>i!==index)}))}/>;break;
   case 'sesion':content=s&&<><Header kicker="Taller de sesiones" title={s.title} description={s.objective} actions={actions(s.id,<><button onClick={()=>saveSession({...structuredClone(s),id:'custom-'+uid(),title:s.title+' (copia)'})}>Duplicar</button>{!baseIds.has(s.id)&&<><a className="button" href={'#editar-sesion/'+s.id}>Editar</a><button className="danger" onClick={()=>{if(confirmDelete('esta sesión')){remove('sessions',s.id);go('sesiones')}}}>Eliminar</button></>}</>)}/>
@@ -84,7 +89,7 @@ export default function App(){
  <div className="shell"><div className="top"><button className="icon-button mobile-menu" aria-label={menu?'Cerrar menú':'Abrir menú'} aria-expanded={menu} aria-controls="nav-sidebar" onClick={()=>setMenu(!menu)}><Icon name={menu?'close':'menu'}/></button><a className="mobile-logo" href="#inicio" aria-label="Playbook Baloncesto"><Icon name="ball"/></a>
  <form onSubmit={searchSubmit} role="search" className="top-search"><SearchField label="Buscar en Playbook" value={search} onChange={setSearch}/><button className="icon-button" aria-label="Buscar en todos los recursos"><Icon name="arrow"/></button></form>
  <div className="row top-actions"><span className="local"><span className="signal"/>{online?'Datos en este dispositivo':'Sin conexión'}</span>{install&&<button onClick={async()=>{await install.prompt();await install.userChoice;setInstall(undefined)}}>Instalar</button>}<button className="icon-button" aria-label={store.theme==='dark'?'Activar modo claro':'Activar modo oscuro'} onClick={()=>update(x=>({...x,theme:x.theme==='light'?'dark':'light'}))}><Icon name={store.theme==='dark'?'sun':'moon'}/></button></div></div>
- <main id="main-content" ref={main} tabIndex={-1} className="main">{error&&ready&&<p className="alert" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}{content||<Empty>Recurso no encontrado. <a href="#inicio">Volver a inicio</a></Empty>}</main>
+ <main id="main-content" ref={main} tabIndex={-1} className="main">{error&&ready&&<p className="alert" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}{blockedDrill.length>0&&<div className="alert" role="alert"><strong>No se ha eliminado el ejercicio: sigue en uso.</strong><p>Quítalo o sustitúyelo en estas sesiones antes de eliminarlo:</p><ul>{blockedDrill.map(s=><li key={s.id}><a href={'#sesion/'+s.id}>{s.title}</a></li>)}</ul></div>}{content||<Empty>Recurso no encontrado. <a href="#inicio">Volver a inicio</a></Empty>}</main>
  <footer className="foot"><span>Playbook Baloncesto</span><span>Independiente · Sin cuenta · Almacenamiento local</span></footer></div></div>;
 }
 function ResultList({items}:{items:Resource[]}){return <div className="result-list">{items.map(x=><a className="panel result" href={'#'+x.route} key={x.id}><span className="chip">{x.type}</span><div><strong>{x.title}</strong><p>{x.description}</p></div><Icon name="arrow"/></a>)}</div>}

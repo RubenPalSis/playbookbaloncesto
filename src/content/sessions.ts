@@ -126,9 +126,7 @@ const lead=[
 ['transiciones-14','c-decision-10','tiro-14','c-decision-11','c-competitive-12','c-decision-14','c-decision-4','c-competitive-13','c-decision-9','c-decision-13'],
 ];
 function choose(drills:Drill[],category:string,group:string[],index:number,excluded:Set<string>,theme:string){
- const options=drills.filter(d=>d.category===category&&!excluded.has(d.id));
- const fit=options.filter(d=>d.ages.some(a=>group.includes(a)));
- const pool=fit.length?fit:options;
+ const pool=drills.filter(d=>d.category===category&&!excluded.has(d.id)&&group.every(a=>d.ages.includes(a)));
  const terms=normalize(theme).split(/[^a-z]+/).filter(w=>w.length>=5).map(w=>w.slice(0,5));
  const ranked=pool.map((d,k)=>({d,rank:terms.filter(w=>normalize(d.title).includes(w)).length*4+
   terms.filter(w=>normalize(d.description).includes(w)).length+(pool.length-((k+index)%pool.length))/100})).sort((a,b)=>b.rank-a.rank);
@@ -140,11 +138,11 @@ export function buildSessions(drills:Drill[]):Session[]{
  return units.flatMap((u,j)=>u.themes.trim().split('\n').map((line,i)=>{
   const [title,objective]=line.trim().split('|');
   const anchor=drills.find(d=>d.id===lead[j][i]);
-  const suitable=u.groups.filter(a=>anchor?.ages.includes(a));
-  const candidates=suitable.length?suitable:u.groups;
+  if(!anchor)throw new Error('Falta el ejercicio principal de '+title);
+  const candidates=u.groups.filter(a=>anchor.ages.includes(a));
   const offset=i%Math.max(1,candidates.length-2);
   const group=candidates.slice(offset,offset+3);
-  const used=new Set<string>(anchor?[anchor.id]:[]), times=[[12,18,18,20,16,6],[10,20,15,20,18,7],[14,16,18,18,18,6],[12,16,18,22,17,5]][(i+j)%4];
+  const times=[[12,18,18,20,16,6],[10,20,15,20,18,7],[14,16,18,18,18,6],[12,16,18,22,17,5]][(i+j)%4];
   const parts=[
    ['Calentamientos','Activación','Elevar la intensidad de forma gradual. Explica qué se va a observar: '+objective],
    [u.focus,'Fundamento','Pausa cada 3–4 minutos. Corrige una sola consigna y repite antes de añadir oposición.'],
@@ -154,10 +152,18 @@ export function buildSessions(drills:Drill[]):Session[]{
    ['','Vuelta a la calma y revisión','Baja el ritmo, da agua y anota cuántas repeticiones cumplieron el objetivo. Pide un ajuste concreto para el próximo día.'],
   ];
   const id='ses-'+(j+1)+'-'+(i+1);
-  const blocks:Block[]=parts.map(([category,name,cue],k)=>{
-   const d=k===1&&anchor?anchor:category?choose(drills,category,group,j*3+i*5+k**2,used,title+' '+objective):undefined;
-   return {id:id+'-'+k,drill:d?.id,name:d?name+' · '+d.title:name,minutes:times[k],cue};
-  });
-  return {id,title,ages:group,category:u.label,objective,blocks};
+  // Prefer the planned audience; narrow it only if no complete set fits.
+  // Never claim an age if any exercise in the plan does not support it.
+  const subsets=(labels:string[])=>Array.from({length:2**labels.length-1},(_,n)=>labels.filter((_,k)=>(n+1)&(1<<k))).sort((a,b)=>b.length-a.length);
+  const audiences=[...subsets(group),...subsets(candidates).filter(a=>a.length<=3&&!a.every(age=>group.includes(age)))];
+  for(const audience of audiences){
+   const used=new Set<string>([anchor.id]);
+   const blocks:Block[]=parts.map(([category,name,cue],k)=>{
+    const d=k===1?anchor:category?choose(drills,category,audience,j*3+i*5+k**2,used,title+' '+objective):undefined;
+    return {id:id+'-'+k,drill:d?.id,name:d?name+' · '+d.title:name,minutes:times[k],cue};
+   });
+   if(blocks.slice(0,5).every(b=>b.drill))return {id,title,ages:audience,category:u.label,objective,blocks};
+  }
+  throw new Error('No hay una categoría de edad compatible con todos los bloques de '+title);
  }));
 }
