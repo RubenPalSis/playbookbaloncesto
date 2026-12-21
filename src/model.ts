@@ -1,0 +1,18 @@
+export type Point=[number,number];
+export type Token={id:string;kind:'attack'|'defense'|'ball'|'cone'|'equipment';label:string;color?:string};
+export type Move={token:string;to:Point;via?:Point;dashed?:boolean;kind:'move'|'dribble'|'pass'|'shot'|'screen'|'cut'};
+export type Frame={note:string;positions:Record<string,Point>;moves?:Move[]};
+export type Play={court:'half'|'full';tokens:Token[];frames:Frame[]};
+export type Drill={id:string;title:string;category:string;level:string;ages:string[];minutes:number;players:[number,number];material:string[];description:string;objectives:string[];variants:string[];corrections:string[];board:Play};
+export type TacticalSystem={id:string;title:string;category:string;level:string;ages:string[];description:string;objectives:string[];corrections:string[];board:Play};
+export type Manual={id:string;title:string;summary:string;sections:{title:string;body:string}[];sources:{label:string;url:string}[]};
+export type Block={id:string;drill?:string;name:string;minutes:number;cue:string};
+export type Session={id:string;title:string;ages:string[];category:string;objective:string;blocks:Block[]};
+export type SavedPlay={id:string;title:string;board:Play};
+export const ages=['Prebenjamín','Benjamín','Alevín','Infantil','Cadete','Junior','Sub-22','Sénior'];
+export const levels=['Iniciación','Intermedio','Avanzado'];
+export const categories=['Bote','Pase','Tiro','Finalizaciones','Técnica individual','Ataque','Defensa','Contraataque','Transiciones','Rebote','Coordinación','Preparación física','Toma de decisiones','Calentamientos','Juegos competitivos'];
+export const uid=()=>crypto.randomUUID();
+export const normalize=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+export const total=(b:Block[])=>b.reduce((n,x)=>n+x.minutes,0);
+export const blankPlay=():Play=>({court:'half',tokens:[],frames:[{note:'Posición inicial',positions:{}}]});
