@@ -1,5 +1,9 @@
 # Playbook Baloncesto 🏀
 
+**[Abrir la aplicación](https://rubenpalsis.github.io/playbookbaloncesto/)**
+
+Biblioteca y pizarra táctica para entrenadores de baloncesto. **Tecnologías:** React, TypeScript, Vite, IndexedDB y Service Worker. La aplicación funciona localmente y no requiere una cuenta ni una suscripción.
+
 Cuaderno en español para entrenadores de baloncesto. Proyecto independiente, sin Firebase, servicios de pago, cuentas ni integración con GestionaTeam.
 
 - Biblioteca: 210 ejercicios originales, 15 fundamentos, 8 categorías de edad, diagramas y animación por pasos.
